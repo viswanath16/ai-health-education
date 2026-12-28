@@ -121,39 +121,49 @@ export default function Home() {
   sendRef.current = send; // recognizer callbacks outlive renders; always call the latest send
   const [micErr, setMicErr] = useState("");
 
+  const srRef = useRef(null); // one recognizer for the page: iOS Safari's later instances "listen" but never hear
+  const heardRef = useRef("");
+
   function toggleMic() {
     if (listening) return stopMic();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return alert("Voice input isn't supported in this browser. Try Chrome, Edge or Safari.");
     setMicErr("");
-    // mobile browsers keep the audio session while speaking, which blocks the mic: stop TTS and give it a moment
-    const wasSpeaking = speechSynthesis.speaking;
-    speechSynthesis.cancel();
-    const rec = new SR();
-    rec.lang = "en-US";
-    rec.interimResults = true;
-    let text = "";
-    rec.onresult = (e) => {
-      text = [...e.results].map((r) => r[0].transcript).join("");
-      setInput(text);
-    };
-    // ignore events from a stale recognizer so it can't flip the state of a newer one
-    rec.onerror = (e) => {
-      if (recRef.current !== rec) return;
-      setListening(false);
-      if (e.error !== "aborted" && e.error !== "no-speech") setMicErr("Mic error: " + e.error + ". Check mic permission.");
-      else if (e.error === "no-speech") setMicErr("Didn't hear anything, tap the mic and try again.");
-    };
-    rec.onend = () => {
-      if (recRef.current !== rec) return;
-      recRef.current = null; // a second onend (e.g. after abort) must not send twice
-      setListening(false);
-      if (text.trim()) sendRef.current(text);
-    };
-    recRef.current?.abort();
+    // touching speechSynthesis on iOS switches the audio session to playback; only do it if it is actually talking
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    let rec = srRef.current;
+    if (!rec) {
+      rec = srRef.current = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        heardRef.current = [...e.results].map((r) => r[0].transcript).join("");
+        setInput(heardRef.current);
+      };
+      rec.onerror = (e) => {
+        if (e.error === "no-speech") setMicErr("Didn't hear anything, tap the mic and try again.");
+        else if (e.error !== "aborted") setMicErr("Mic error: " + e.error + ". Check mic permission.");
+      };
+      rec.onend = () => {
+        if (!recRef.current) return; // already ended (e.g. stop fallback), don't send twice
+        recRef.current = null;
+        setListening(false);
+        const t = heardRef.current.trim();
+        heardRef.current = "";
+        if (t) sendRef.current(t);
+      };
+    }
+    heardRef.current = "";
     recRef.current = rec;
-    setListening(true);
-    setTimeout(() => { try { rec.start(); } catch { setListening(false); } }, wasSpeaking ? 400 : 0);
+    try {
+      rec.start(); // synchronously, inside the tap: iOS gives no mic audio to a start() outside a user gesture
+      setListening(true);
+    } catch {
+      // still running from last time: reset it, the user taps again
+      recRef.current = null;
+      try { rec.abort(); } catch {}
+      setMicErr("Mic was busy, tap again.");
+    }
   }
 
   // stop() can silently never fire onend (browser bug), so force it: abort after a delay and send what we heard
@@ -161,9 +171,9 @@ export default function Home() {
     const rec = recRef.current;
     try { rec?.stop(); } catch {}
     setTimeout(() => {
-      if (recRef.current !== rec) return;
-      try { rec?.abort(); } catch {}
-      rec?.onend?.();
+      if (recRef.current !== rec || !rec) return;
+      try { rec.abort(); } catch {}
+      rec.onend();
     }, 1500);
   }
 
