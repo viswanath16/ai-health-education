@@ -4,7 +4,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
-  title: "Vidya — Health & Education Assistant",
+  title: "Sanjeevani — Health & Learning by Voice",
   description: "Ask health and education questions by voice or text.",
 };
 
