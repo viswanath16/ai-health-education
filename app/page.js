@@ -109,7 +109,7 @@ export default function Home() {
     <main className="app">
       <header className="top">
         <div className="brand">
-          <span className="logo"><Spark /></span> Sanjeevani
+          <span className="logo"><Spark /></span> Arogya Vidya Vani
         </div>
         <button className="toggle" aria-pressed={speak} onClick={() => setSpeak(!speak)}>
           Read aloud <span className="switch" />
