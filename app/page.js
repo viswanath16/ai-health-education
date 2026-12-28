@@ -72,7 +72,8 @@ export default function Home() {
 
   async function send(text) {
     text = text.trim();
-    if (!text || busy) return;
+    if (!text) return;
+    if (busy) return setQueued(text); // asked while still answering: send it next, don't drop it
     const history = [...messages, { role: "user", content: text }];
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
@@ -105,8 +106,16 @@ export default function Home() {
       setMessages([...history, { role: "assistant", content: reply }]);
     }
     setBusy(false);
-    if (speak && reply) speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
+    // never talk over an open mic: on phones that silences it
+    if (speak && reply && !recRef.current) speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
   }
+
+  const [queued, setQueued] = useState("");
+  useEffect(() => {
+    if (busy || !queued) return;
+    setQueued("");
+    send(queued);
+  }, [busy, queued]);
 
   const sendRef = useRef(send);
   sendRef.current = send; // recognizer callbacks outlive renders; always call the latest send
