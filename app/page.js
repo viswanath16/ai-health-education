@@ -108,29 +108,54 @@ export default function Home() {
     if (speak && reply) speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
   }
 
+  const sendRef = useRef(send);
+  sendRef.current = send; // recognizer callbacks outlive renders; always call the latest send
+  const [micErr, setMicErr] = useState("");
+
   function toggleMic() {
     if (listening) return stopMic();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return alert("Voice input isn't supported in this browser. Try Chrome, Edge or Safari.");
+    setMicErr("");
+    // mobile browsers keep the audio session while speaking, which blocks the mic: stop TTS and give it a moment
+    const wasSpeaking = speechSynthesis.speaking;
+    speechSynthesis.cancel();
     const rec = new SR();
     rec.lang = "en-US";
-    rec.onresult = (e) => send(e.results[0][0].transcript);
+    rec.interimResults = true;
+    let text = "";
+    rec.onresult = (e) => {
+      text = [...e.results].map((r) => r[0].transcript).join("");
+      setInput(text);
+    };
     // ignore events from a stale recognizer so it can't flip the state of a newer one
-    const done = () => recRef.current === rec && setListening(false);
-    rec.onend = done;
-    rec.onerror = done;
+    rec.onerror = (e) => {
+      if (recRef.current !== rec) return;
+      setListening(false);
+      if (e.error !== "aborted" && e.error !== "no-speech") setMicErr("Mic error: " + e.error + ". Check mic permission.");
+      else if (e.error === "no-speech") setMicErr("Didn't hear anything, tap the mic and try again.");
+    };
+    rec.onend = () => {
+      if (recRef.current !== rec) return;
+      recRef.current = null; // a second onend (e.g. after abort) must not send twice
+      setListening(false);
+      if (text.trim()) sendRef.current(text);
+    };
     recRef.current?.abort();
     recRef.current = rec;
-    speechSynthesis.cancel();
-    try { rec.start(); setListening(true); } catch { setListening(false); }
+    setListening(true);
+    setTimeout(() => { try { rec.start(); } catch { setListening(false); } }, wasSpeaking ? 400 : 0);
   }
 
-  // stop() can silently never fire onend (browser bug), so reset the UI ourselves and abort as a fallback
+  // stop() can silently never fire onend (browser bug), so force it: abort after a delay and send what we heard
   function stopMic() {
     const rec = recRef.current;
-    setListening(false);
     try { rec?.stop(); } catch {}
-    setTimeout(() => { try { rec?.abort(); } catch {} }, 1500);
+    setTimeout(() => {
+      if (recRef.current !== rec) return;
+      try { rec?.abort(); } catch {}
+      rec?.onend?.();
+    }, 1500);
   }
 
   return (
@@ -194,7 +219,7 @@ export default function Home() {
           {listening ? <Stop /> : <Mic />}
         </button>
         <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Your question"
-          placeholder={listening ? "Listening…" : "Ask a health or education question"} />
+          placeholder={listening ? "Listening…" : micErr || "Ask a health or education question"} />
         <button className="icon send" disabled={busy || !input.trim()} aria-label="Send"><Send /></button>
       </form>
       <p className="note">
