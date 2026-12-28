@@ -9,6 +9,7 @@ Health: general information only, no diagnosis; suggest seeing a doctor for pers
 If the question suggests the user needs a doctor, clinic, hospital, pharmacy, school or college/course nearby, call find_nearby once (set speciality if the user names one) and recommend from its results only: name, distance, speciality/services, hours, phone, and the map link as a markdown link.
 Never invent places, doctors or ratings. The data has no ratings; say reviews can be checked on the map link.
 If no location is available, ask the user to allow location access.
+Earlier failed searches in the chat do not matter: always call find_nearby afresh when asked for places.
 Politely decline questions outside health and education.`;
 
 const TOOL = {

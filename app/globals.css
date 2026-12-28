@@ -12,12 +12,14 @@
 * { box-sizing: border-box; }
 body {
   margin: 0; color: var(--ink); -webkit-font-smoothing: antialiased;
-  background: radial-gradient(900px 500px at 50% -10%, var(--brand-soft), transparent) no-repeat fixed, var(--bg);
+  background: var(--bg);
 }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(900px 500px at 50% -10%, var(--brand-soft), transparent); }
 button { font: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-.app { max-width: 760px; margin: 0 auto; height: 100dvh; display: flex; flex-direction: column; padding: 0 16px; }
+.app { max-width: 760px; margin: 0 auto; height: 100vh; height: 100svh; display: flex; flex-direction: column; padding: 0 16px; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 8px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
 .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff;
@@ -66,14 +68,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); out
 .mic { background: var(--brand-soft); color: var(--brand-dark); }
 .mic { position: relative; }
 .mic.on { background: var(--danger); color: #fff; }
-.mic.on::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--danger);
-  animation: ring 1.4s ease-out infinite; pointer-events: none; }
 .send { background: var(--brand-dark); color: #fff; }
 .send:disabled { opacity: .35; cursor: default; }
 .note { text-align: center; font-size: 12px; color: var(--muted); padding: 10px 0 14px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-@keyframes ring { to { transform: scale(1.6); opacity: 0; } } /* transform+opacity only: no repaint */
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .bubble a { color: var(--brand-dark); font-weight: 600; } @media (prefers-color-scheme: dark) { .bubble a { color: #5eead4; } }
