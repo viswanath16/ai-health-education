@@ -161,6 +161,10 @@ export default function Home() {
                 </section>
               ))}
             </div>
+            <div className="credit">
+              <span>Developed by</span>
+              <strong>Raghuveer</strong><i>&amp;</i><strong>Gireesh</strong>
+            </div>
           </div>
         ) : (
           messages.map((m, i) => (
@@ -185,7 +189,7 @@ export default function Home() {
       </form>
       <p className="note">
         General information only, not medical advice.{located && " Using your location to find nearby services."}
-        <br />Developed by <b>Raghuveer</b> and <b>Girish</b>
+        <br />Developed by <b>Raghuveer</b> and <b>Gireesh</b>
       </p>
     </main>
     </>
