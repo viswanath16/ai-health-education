@@ -27,10 +27,29 @@ const TOOL = {
 
 export const maxDuration = 30; // two model turns + map lookup can exceed the 10 s default
 
+// shortcut: per-instance memory limiter (resets on cold start); use Vercel Firewall / Upstash for a hard limit
+const hits = new Map();
+function limited(ip) {
+  const now = Date.now();
+  const h = hits.get(ip);
+  if (!h || now > h.reset) {
+    if (hits.size > 5000) hits.clear();
+    hits.set(ip, { n: 1, reset: now + 60_000 });
+    return false;
+  }
+  return ++h.n > 15;
+}
+
 const num = (v, max) => typeof v === "number" && Math.abs(v) <= max;
 
 export async function POST(req) {
-  const { messages, location } = await req.json();
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  if (limited(ip)) return new Response("Too many requests", { status: 429 });
+  const raw = await req.text();
+  if (raw.length > 30_000) return new Response("Too large", { status: 413 });
+  let body;
+  try { body = JSON.parse(raw); } catch { return new Response("bad json", { status: 400 }); }
+  const { messages, location } = body;
   const ok =
     Array.isArray(messages) && messages.length &&
     messages.every((m) => ["user", "assistant"].includes(m?.role) && typeof m.content === "string");

@@ -2,11 +2,19 @@
 import { useState, useRef, useEffect } from "react";
 import Markdown from "react-markdown";
 
-const SUGGESTIONS = [
-  "How much sleep do I need?",
-  "Explain photosynthesis simply",
-  "What are signs of dehydration?",
-  "How do I study more effectively?",
+const TOPICS = [
+  { cls: "health", title: "Arogya", deva: "आरोग्य", sub: "Health & wellbeing", items: [
+    "How much sleep do I need?",
+    "What are signs of dehydration?",
+    "Find the nearest hospital",
+    "Is there a dentist near me?",
+  ]},
+  { cls: "edu", title: "Vidya", deva: "विद्या", sub: "Learning & education", items: [
+    "Explain photosynthesis simply",
+    "How do I study more effectively?",
+    "Which colleges are near me?",
+    "Tips to prepare for exams",
+  ]},
 ];
 
 const Mic = ({ s = 22 }) => (
@@ -20,9 +28,13 @@ const Send = () => (
     <path d="M12 19V5M5 12l7-7 7 7" />
   </svg>
 );
-const Spark = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-    <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
+const Lotus = ({ s = 22 }) => (
+  <svg width={s} height={s} viewBox="0 0 100 100" fill="currentColor" aria-hidden>
+    {[-64, -32, 0, 32, 64].map((r) => (
+      <path key={r} transform={`rotate(${r} 50 86)`} opacity={r === 0 ? 1 : 0.8}
+        d="M50 86C38 66 40 40 50 18C60 40 62 66 50 86Z" />
+    ))}
+    <path d="M14 88Q50 98 86 88" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
   </svg>
 );
 
@@ -73,6 +85,12 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history, location }),
       });
+      if (res.status === 429) {
+        reply = "You're asking quickly. Please wait a minute and try again.";
+        setMessages([...history, { role: "assistant", content: reply }]);
+        setBusy(false);
+        return;
+      }
       if (!res.ok) throw new Error();
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -106,10 +124,16 @@ export default function Home() {
   }
 
   return (
+    <>
+    <div className="band" />
     <main className="app">
       <header className="top">
         <div className="brand">
-          <span className="logo"><Spark /></span> Arogya Vidya Vani
+          <span className="logo"><Lotus s={26} /></span>
+          <div>
+            <div className="name">Arogya Vidya Vani</div>
+            <div className="deva">आरोग्य · विद्या · वाणी</div>
+          </div>
         </div>
         <button className="toggle" aria-pressed={speak} onClick={() => setSpeak(!speak)}>
           Read aloud <span className="switch" />
@@ -119,19 +143,29 @@ export default function Home() {
       <div className="feed" aria-live="polite">
         {!messages.length ? (
           <div className="hero">
-            <button className="bigmic" onClick={toggleMic} aria-label="Start voice input"><Mic s={36} /></button>
-            <h1>What would you like<br />to learn today?</h1>
-            <p>Tap the mic and ask anything about health or education. Or pick a question below.</p>
-            <div className="chips">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
+            <span className="eyebrow">Health · Education · Voice</span>
+            <h1>Speak your question.<br /><em>Learn. Be well.</em></h1>
+            <p>Ask about your health or your studies, and find doctors, hospitals and schools near you.</p>
+            <div className="micwrap">
+              <button className="bigmic" onClick={toggleMic} aria-label="Start voice input"><Mic s={38} /></button>
+            </div>
+            <span className="hint">Tap the mic and speak</span>
+            <div className="topics">
+              {TOPICS.map((t) => (
+                <section key={t.title} className={`topic ${t.cls}`}>
+                  <h2>{t.title}<small>{t.deva}</small></h2>
+                  <p>{t.sub}</p>
+                  {t.items.map((q) => (
+                    <button key={q} className="chip" onClick={() => send(q)}>{q}</button>
+                  ))}
+                </section>
               ))}
             </div>
           </div>
         ) : (
           messages.map((m, i) => (
             <div key={i} className={`row ${m.role === "user" ? "user" : "bot"}`}>
-              {m.role !== "user" && <span className="avatar"><Spark /></span>}
+              {m.role !== "user" && <span className="avatar"><Lotus /></span>}
               <div className="bubble">
                 {m.role === "user" ? m.content : m.content ? <Markdown components={{ a: (p) => <a {...p} target="_blank" rel="noopener noreferrer" /> }}>{m.content}</Markdown> : <span className="dots"><i /><i /><i /></span>}
               </div>
@@ -151,8 +185,9 @@ export default function Home() {
       </form>
       <p className="note">
         General information only, not medical advice.{located && " Using your location to find nearby services."}
-        <br />Developed by Raghuveer and Girish
+        <br />Developed by <b>Raghuveer</b> and <b>Girish</b>
       </p>
     </main>
+    </>
   );
 }
