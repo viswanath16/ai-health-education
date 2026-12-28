@@ -135,8 +135,8 @@ export default function Home() {
             <div className="deva">आरोग्य · विद्या · वाणी</div>
           </div>
         </div>
-        <button className="toggle" aria-pressed={speak} onClick={() => setSpeak(!speak)}>
-          Read aloud <span className="switch" />
+        <button className="toggle" aria-pressed={speak} onClick={() => setSpeak(!speak)} aria-label="Read answers aloud">
+          <span className="lbl">Read aloud</span> <span className="switch" />
         </button>
       </header>
 
