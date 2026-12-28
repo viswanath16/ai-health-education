@@ -22,7 +22,7 @@ const Mic = ({ s = 22 }) => (
     <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
   </svg>
 );
-const Stop = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2" /></svg>;
+const Stop = ({ s = 18 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2" /></svg>;
 const Send = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M12 19V5M5 12l7-7 7 7" />
@@ -109,18 +109,28 @@ export default function Home() {
   }
 
   function toggleMic() {
-    if (listening) return recRef.current?.stop();
+    if (listening) return stopMic();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return alert("Voice input isn't supported in this browser. Try Chrome, Edge or Safari.");
     const rec = new SR();
     rec.lang = "en-US";
     rec.onresult = (e) => send(e.results[0][0].transcript);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    // ignore events from a stale recognizer so it can't flip the state of a newer one
+    const done = () => recRef.current === rec && setListening(false);
+    rec.onend = done;
+    rec.onerror = done;
+    recRef.current?.abort();
     recRef.current = rec;
     speechSynthesis.cancel();
-    rec.start();
-    setListening(true);
+    try { rec.start(); setListening(true); } catch { setListening(false); }
+  }
+
+  // stop() can silently never fire onend (browser bug), so reset the UI ourselves and abort as a fallback
+  function stopMic() {
+    const rec = recRef.current;
+    setListening(false);
+    try { rec?.stop(); } catch {}
+    setTimeout(() => { try { rec?.abort(); } catch {} }, 1500);
   }
 
   return (
@@ -147,9 +157,9 @@ export default function Home() {
             <h1>Speak your question.<br /><em>Learn. Be well.</em></h1>
             <p>Ask about your health or your studies, and find doctors, hospitals and schools near you.</p>
             <div className="micwrap">
-              <button className="bigmic" onClick={toggleMic} aria-label="Start voice input"><Mic s={38} /></button>
+              <button className={`bigmic ${listening ? "on" : ""}`} onClick={toggleMic} aria-label={listening ? "Stop listening" : "Start voice input"}>{listening ? <Stop s={38} /> : <Mic s={38} />}</button>
             </div>
-            <span className="hint">Tap the mic and speak</span>
+            <span className="hint">{listening ? "Listening… tap to stop" : "Tap the mic and speak"}</span>
             <div className="topics">
               {TOPICS.map((t) => (
                 <section key={t.title} className={`topic ${t.cls}`}>
