@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",
+    "@huggingface/transformers": "^4.4.0",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",

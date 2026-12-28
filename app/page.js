@@ -118,63 +118,74 @@ export default function Home() {
   }, [busy, queued]);
 
   const sendRef = useRef(send);
-  sendRef.current = send; // recognizer callbacks outlive renders; always call the latest send
+  sendRef.current = send; // recorder callbacks outlive renders; always call the latest send
   const [micErr, setMicErr] = useState("");
 
-  const srRef = useRef(null); // one recognizer for the page: iOS Safari's later instances "listen" but never hear
-  const heardRef = useRef("");
+  const [transcribing, setTranscribing] = useState(false);
+  const [progress, setProgress] = useState(null); // model download %, first use only
+  const workerRef = useRef(null);
 
-  function toggleMic() {
-    if (listening) return stopMic();
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert("Voice input isn't supported in this browser. Try Chrome, Edge or Safari.");
-    setMicErr("");
-    // touching speechSynthesis on iOS switches the audio session to playback; only do it if it is actually talking
-    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-    let rec = srRef.current;
-    if (!rec) {
-      rec = srRef.current = new SR();
-      rec.lang = "en-US";
-      rec.interimResults = true;
-      rec.onresult = (e) => {
-        heardRef.current = [...e.results].map((r) => r[0].transcript).join("");
-        setInput(heardRef.current);
+  async function transcribeOnDevice(blob) {
+    // Whisper wants 16 kHz mono samples; the browser decodes and resamples in one step
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const audio = (await ctx.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    ctx.close();
+    const w = (workerRef.current ??= new Worker(new URL("./stt.worker.js", import.meta.url), { type: "module" }));
+    return new Promise((resolve, reject) => {
+      w.onmessage = ({ data }) => {
+        if ("progress" in data) return setProgress(data.progress);
+        data.error ? reject(new Error(data.error)) : resolve(data.text);
       };
-      rec.onerror = (e) => {
-        if (e.error === "no-speech") setMicErr("Didn't hear anything, tap the mic and try again.");
-        else if (e.error !== "aborted") setMicErr("Mic error: " + e.error + ". Check mic permission.");
-      };
-      rec.onend = () => {
-        if (!recRef.current) return; // already ended (e.g. stop fallback), don't send twice
-        recRef.current = null;
-        setListening(false);
-        const t = heardRef.current.trim();
-        heardRef.current = "";
-        if (t) sendRef.current(t);
-      };
-    }
-    heardRef.current = "";
-    recRef.current = rec;
-    try {
-      rec.start(); // synchronously, inside the tap: iOS gives no mic audio to a start() outside a user gesture
-      setListening(true);
-    } catch {
-      // still running from last time: reset it, the user taps again
-      recRef.current = null;
-      try { rec.abort(); } catch {}
-      setMicErr("Mic was busy, tap again.");
-    }
+      w.onerror = (e) => reject(new Error(e.message));
+      w.postMessage(audio, [audio.buffer]);
+    });
   }
 
-  // stop() can silently never fire onend (browser bug), so force it: abort after a delay and send what we heard
+  // Record with MediaRecorder and transcribe on the device: iPhone's built-in speech recognition stops hearing after 1-2 questions.
+  async function toggleMic() {
+    if (listening) return stopMic();
+    if (transcribing || recRef.current) return; // recRef is set while the mic permission prompt is open: ignore extra taps
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return alert("Voice input isn't supported in this browser.");
+    setMicErr("");
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    recRef.current = "starting";
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      recRef.current = null;
+      return setMicErr("Microphone blocked. Allow mic access for this site and try again.");
+    }
+    const rec = new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop()); // release the mic every time, or iOS keeps it half-open
+      clearTimeout(rec.cap);
+      recRef.current = null;
+      setListening(false);
+      const blob = new Blob(chunks, { type: rec.mimeType || "audio/mp4" });
+      if (blob.size < 1000) return setMicErr("Didn't hear anything, tap the mic and try again.");
+      setTranscribing(true);
+      try {
+        const text = await transcribeOnDevice(blob);
+        if (text) sendRef.current(text);
+        else setMicErr("Didn't hear anything, tap the mic and try again.");
+      } catch (e) {
+        console.error("transcribe", e);
+        setMicErr("Couldn't understand the audio. Please try again.");
+      }
+      setTranscribing(false);
+      setProgress(null);
+    };
+    recRef.current = rec;
+    rec.start();
+    rec.cap = setTimeout(stopMic, 30000); // the server caps uploads; 30 s is plenty for one question
+    setListening(true);
+  }
+
   function stopMic() {
-    const rec = recRef.current;
-    try { rec?.stop(); } catch {}
-    setTimeout(() => {
-      if (recRef.current !== rec || !rec) return;
-      try { rec.abort(); } catch {}
-      rec.onend();
-    }, 1500);
+    if (recRef.current?.state === "recording") recRef.current.stop();
   }
 
   return (
@@ -203,7 +214,7 @@ export default function Home() {
             <div className="micwrap">
               <button className={`bigmic ${listening ? "on" : ""}`} onClick={toggleMic} aria-label={listening ? "Stop listening" : "Start voice input"}>{listening ? <Stop s={38} /> : <Mic s={38} />}</button>
             </div>
-            <span className="hint">{listening ? "Listening… tap to stop" : "Tap the mic and speak"}</span>
+            <span className="hint">{listening ? "Listening… tap to stop" : "Tap the mic, speak, then tap stop"}</span>
             <div className="topics">
               {TOPICS.map((t) => (
                 <section key={t.title} className={`topic ${t.cls}`}>
@@ -238,7 +249,7 @@ export default function Home() {
           {listening ? <Stop /> : <Mic />}
         </button>
         <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Your question"
-          placeholder={listening ? "Listening…" : micErr || "Ask a health or education question"} />
+          placeholder={listening ? "Listening… tap stop when done" : transcribing ? (progress != null && progress < 100 ? `Downloading voice model (first time only)… ${progress}%` : "Transcribing…") : micErr || "Ask a health or education question"} />
         <button className="icon send" disabled={busy || !input.trim()} aria-label="Send"><Send /></button>
       </form>
       <p className="note">
